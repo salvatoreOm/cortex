@@ -19,7 +19,6 @@ def _get_client() -> AsyncOpenAI:
 
 
 async def get_embedding(text: str) -> list[float]:
-    """Embed one piece of text using the configured Azure embedding deployment."""
     settings = get_settings()
     if not settings.azure_embedding_deployment:
         raise AzureConfigError("AZURE_EMBEDDING_DEPLOYMENT must be set in .env")
@@ -30,20 +29,7 @@ async def get_embedding(text: str) -> list[float]:
     return response.data[0].embedding
 
 
-async def get_chat_completion(messages: list[dict[str, str]]) -> str:
-    """Get a chat completion from the configured Azure chat deployment. Used in Phase 3."""
-    settings = get_settings()
-    if not settings.azure_chat_deployment:
-        raise AzureConfigError("AZURE_CHAT_DEPLOYMENT must be set in .env")
-
-    response = await _get_client().chat.completions.create(
-        model=settings.azure_chat_deployment, messages=messages
-    )
-    return response.choices[0].message.content or ""
-
-
 async def stream_chat_completion(messages: list[dict[str, str]]) -> AsyncGenerator[str, None]:
-    """Like get_chat_completion, but yields text as it arrives instead of waiting for the full reply."""
     settings = get_settings()
     if not settings.azure_chat_deployment:
         raise AzureConfigError("AZURE_CHAT_DEPLOYMENT must be set in .env")

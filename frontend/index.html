@@ -4,19 +4,18 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Cortex</title>
-<link rel="stylesheet" href="style.css" />
+<link rel="stylesheet" href="/static/style.css" />
 </head>
 <body>
 
-<!-- Auth screen: shown until we have an API key saved in the browser -->
 <div id="auth-screen" class="screen">
   <div class="auth-card">
     <h1>Cortex</h1>
-    <p class="subtitle">Ask questions grounded in your own documents.</p>
+    <p class="subtitle">Ask questions about your documents.</p>
 
     <form id="signup-form">
       <h2>Sign up</h2>
-      <input id="signup-email" type="email" placeholder="you@example.com" required />
+      <input aria-label="Email address" id="signup-email" type="email" placeholder="you@example.com" required />
       <button type="submit">Create account</button>
     </form>
 
@@ -24,7 +23,7 @@
 
     <form id="login-form">
       <h2>Use an existing API key</h2>
-      <input id="existing-key" type="text" placeholder="Paste your API key" required />
+      <input aria-label="API key" id="existing-key" type="password" autocomplete="off" placeholder="Paste your API key" required />
       <button type="submit">Continue</button>
     </form>
 
@@ -32,18 +31,19 @@
   </div>
 </div>
 
-<!-- Main app: documents + chat -->
 <div id="app-screen" class="screen hidden">
   <header>
     <h1>Cortex</h1>
     <div class="header-right">
       <span id="user-email"></span>
+      <button id="copy-key" class="ghost-btn">Copy API key</button>
       <button id="logout-btn" class="ghost-btn">Log out</button>
     </div>
   </header>
 
   <div class="layout">
     <aside class="sidebar">
+      <p id="app-error" role="alert"></p>
       <section>
         <h2>Documents</h2>
         <form id="upload-form">
@@ -63,13 +63,13 @@
 
     <main class="chat-panel">
       <div id="chat-empty" class="empty-state">
-        <p>Select a chat on the left, or start a new one.</p>
+        <p>Select a chat or start a new one.</p>
       </div>
 
       <div id="chat-view" class="hidden">
         <div id="messages"></div>
         <form id="message-form">
-          <input id="message-input" type="text" placeholder="Ask a question..." autocomplete="off" required />
+          <input aria-label="Question" id="message-input" type="text" placeholder="Ask a question..." autocomplete="off" required />
           <button type="submit">Send</button>
         </form>
       </div>
@@ -77,6 +77,6 @@
   </div>
 </div>
 
-<script src="app.js"></script>
+<script src="/static/app.js"></script>
 </body>
 </html>

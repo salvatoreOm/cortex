@@ -1,96 +1,34 @@
-# cortex
+# Cortex
 
-Self-hosted RAG (Retrieval-Augmented Generation) system: upload documents,
-then ask questions and get answers grounded in them, with citations.
-FastAPI (async) + Postgres/pgvector + Azure AI Foundry.
+Upload a PDF or text file and ask questions about it. Answers include source documents.
 
-## Local setup
+## Run on macOS
 
-```bash
-cp .env.example .env              # fill in DATABASE_URL and Azure values
-podman-compose up -d              # Postgres + pgvector on :5432
-python3.11 -m venv venv && source venv/bin/activate
-pip install -r requirements.txt
-alembic upgrade head              # apply migrations (creates tables, enables pgvector)
-uvicorn app.main:app --reload
+Run these commands in the project folder. Skip the first if Podman is already running.
+
+```sh
+podman machine start
+venv/bin/python run.py
 ```
 
-- API docs (Swagger UI): `http://localhost:8000/docs`
-- Health check: `GET http://localhost:8000/health`
-- If the DB password contains special characters, URL-encode them in
-  `DATABASE_URL` (e.g. `@` → `%40`).
+Open [Cortex](http://127.0.0.1:8000). [Health](http://127.0.0.1:8000/health) should show `connected`.
 
-## Architecture
+1. Sign up with a new email or use a saved API key. Use **Copy API key** before signing out.
+2. Upload a searchable PDF or UTF-8 text file and wait for **done**.
+3. Click **+ New chat**, ask about the file and check the source below the answer.
 
-```
-Router (HTTP only) -> Service (orchestration) -> Repository (DB access) -> Postgres/pgvector
-                                |
-                                v
-                       Azure AI Foundry (embeddings + chat)
-```
+Press `Ctrl+C` to stop Cortex, then run `podman-compose down` to stop PostgreSQL.
 
-- `routers/` - parse the HTTP request, call a service, return a response. No business logic.
-- `services/` - chunking, calling Azure, the RAG pipeline (retrieve -> prompt -> generate).
-- `repositories/` - plain DB reads/writes (CRUD + pgvector similarity search). No business logic.
-- `models/` - SQLAlchemy tables. `schemas/` - Pydantic request/response shapes.
-- `background/` - work that runs after an HTTP response has already been sent
-  (right now: embedding a document's chunks, via FastAPI's `BackgroundTasks`).
+## First setup only
 
-## Using the API
+Install Python 3.11, Podman and podman-compose. Run `podman machine init` only if you have no machine.
 
-Auth is a simple API key (see Phase 4 in `docs/plans/plan.md` for why - this
-is a personal project, not a multi-tenant SaaS, so this is deliberately
-lighter than a full login system). There's no login endpoint: the key from
-signup **is** the credential, and it's shown exactly once.
-
-```bash
-# 1. Create a user, get an API key back (save it - it's shown once)
-curl -X POST localhost:8000/auth/signup -H "Content-Type: application/json" \
-  -d '{"email": "you@example.com"}'
-# -> {"id": "...", "email": "...", "api_key": "..."}
-
-KEY="paste-the-api_key-here"
-
-# 2. Upload a document (PDF or plain text). It's chunked immediately;
-#    embedding happens in the background, so status starts as "processing".
-curl -X POST localhost:8000/documents/upload -H "X-API-Key: $KEY" \
-  -F "file=@notes.txt;type=text/plain"
-
-# 3. Check on it (status moves pending -> processing -> done/failed)
-curl localhost:8000/documents/{id} -H "X-API-Key: $KEY"
-
-# 4. Start a chat session
-curl -X POST localhost:8000/chat/sessions -H "X-API-Key: $KEY" \
-  -H "Content-Type: application/json" -d '{"title": "my chat"}'
-# -> {"id": "<session_id>", ...}
-
-# 5. Ask a question - the reply streams back as Server-Sent Events
-curl -N -X POST localhost:8000/chat/sessions/{session_id}/messages \
-  -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
-  -d '{"content": "What does my document say about X?"}'
-
-# 6. Read back the full conversation, with citations resolved
-curl localhost:8000/chat/sessions/{session_id}/messages -H "X-API-Key: $KEY"
+```sh
+python3.11 -m venv venv
+venv/bin/python -m pip install -r requirements.txt
+cp -n .env.example .env
 ```
 
-Every document and chat session is scoped to the API key that created it -
-one user can never see, edit, or delete another user's data.
+Set the local database password and four Azure values in `.env`. Use a 1,536-dimensional embedding deployment such as `text-embedding-3-small`. URL-encode special characters in the password.
 
-## Running tests
-
-```bash
-pytest
-```
-
-`app/tests/unit/` is pure logic, no external services. `app/tests/integration/`
-signs up real test users and hits the real Postgres container **and** the
-real Azure AI Foundry endpoint in `.env` - each run costs a small amount of
-real API usage, and needs `podman-compose up -d` running first.
-
-## Project status
-
-Phases 0-4 from `docs/plans/plan.md` (learning docs, not shipped - see
-`.gitignore`) are complete: ingestion, embeddings + vector search, streaming
-RAG chat with citations, and basic auth/hardening. Phase 5+ (a real task
-queue, caching, reranking, hybrid search, observability, etc.) is explicit
-future scope and intentionally not built.
+Run offline tests with `venv/bin/python -m pytest -q`.

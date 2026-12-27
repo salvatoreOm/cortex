@@ -10,12 +10,10 @@ from app.repositories import user_repo
 
 
 def generate_api_key() -> str:
-    """A random, URL-safe API key handed to the client once, at signup."""
     return secrets.token_urlsafe(32)
 
 
 def hash_api_key(raw_key: str) -> str:
-    """We only ever store this hash, never the raw key - same idea as password hashing."""
     return hashlib.sha256(raw_key.encode()).hexdigest()
 
 
@@ -25,9 +23,9 @@ async def get_current_user(
     ),
     db: AsyncSession = Depends(get_db),
 ) -> User:
-    # x_api_key is Optional so a missing header is a 401 like a wrong one,
-    # not FastAPI's default 422 "missing header" validation error.
-    user = await user_repo.get_by_api_key_hash(db, hash_api_key(x_api_key)) if x_api_key else None
+    user = None
+    if x_api_key:
+        user = await user_repo.get_by_api_key_hash(db, hash_api_key(x_api_key))
     if user is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or missing API key")
     return user

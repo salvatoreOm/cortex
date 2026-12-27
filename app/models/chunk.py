@@ -12,15 +12,12 @@ from app.db.base import Base
 if TYPE_CHECKING:
     from app.models.document import Document
 
-# Dimension of Azure's text-embedding-3-small (see .env AZURE_EMBEDDING_DEPLOYMENT).
 EMBEDDING_DIM = 1536
 
 
 class Chunk(Base):
     __tablename__ = "chunks"
     __table_args__ = (
-        # Declared here (matching alembic/versions/0003_*.py) purely so
-        # `alembic check`/autogenerate see it and don't think it's drift to remove.
         Index(
             "ix_chunks_embedding_hnsw",
             "embedding",

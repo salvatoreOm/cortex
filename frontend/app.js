@@ -1,5 +1,3 @@
-const API_BASE = "http://localhost:8000";
-
 const state = {
   apiKey: localStorage.getItem("cortex_api_key"),
   email: localStorage.getItem("cortex_email"),
@@ -7,8 +5,6 @@ const state = {
   sessions: [],
   currentSessionId: null,
 };
-
-// ---------- tiny DOM helpers ----------
 
 const $ = (id) => document.getElementById(id);
 
@@ -19,37 +15,31 @@ function el(tag, className, text) {
   return node;
 }
 
-// ---------- API helper ----------
-
-class ApiError extends Error {
-  constructor(status, detail) {
-    super(detail);
-    this.status = status;
-  }
-}
-
-async function apiFetch(path, options = {}) {
-  const headers = { ...(options.headers || {}) };
+async function request(path, options = {}) {
+  const headers = { ...options.headers };
   if (state.apiKey) headers["X-API-Key"] = state.apiKey;
 
-  const resp = await fetch(`${API_BASE}${path}`, { ...options, headers });
-
-  if (resp.status === 401) {
-    logout("Your session expired - please sign in again.");
-    throw new ApiError(401, "Unauthorized");
+  const response = await fetch(path, { ...options, headers });
+  if (response.status === 401) {
+    logout("Invalid API key. Please sign in again.");
+    throw new Error("Invalid API key.");
   }
-  if (!resp.ok) {
-    let detail = `Request failed (${resp.status})`;
-    try {
-      detail = (await resp.json()).detail || detail;
-    } catch { /* ignore body parse errors */ }
-    throw new ApiError(resp.status, detail);
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    const detail = body.detail;
+    throw new Error(typeof detail === "string" ? detail : `Request failed (${response.status})`);
   }
-  if (resp.status === 204) return null;
-  return resp.json();
+  return response;
 }
 
-// ---------- auth ----------
+async function apiFetch(path, options) {
+  const response = await request(path, options);
+  return response.status === 204 ? null : response.json();
+}
+
+function showError(error) {
+  $("app-error").textContent = error.message;
+}
 
 function showAuthScreen(errorMessage) {
   $("app-screen").classList.add("hidden");
@@ -61,8 +51,7 @@ function showAppScreen() {
   $("auth-screen").classList.add("hidden");
   $("app-screen").classList.remove("hidden");
   $("user-email").textContent = state.email || "";
-  loadDocuments();
-  loadSessions();
+  Promise.all([loadDocuments(), loadSessions()]).catch(showError);
 }
 
 function logout(message) {
@@ -71,6 +60,15 @@ function logout(message) {
   state.apiKey = null;
   state.email = null;
   state.currentSessionId = null;
+  clearTimeout(pollTimer);
+  state.sessions = [];
+  state.documents = [];
+  $("chat-empty").classList.remove("hidden");
+  $("chat-view").classList.add("hidden");
+  for (const id of ["document-list", "session-list", "messages", "upload-status", "app-error"]) {
+    $(id).replaceChildren();
+  }
+  for (const form of document.forms) form.reset();
   showAuthScreen(message);
 }
 
@@ -98,29 +96,32 @@ $("login-form").addEventListener("submit", async (e) => {
   const key = $("existing-key").value.trim();
   state.apiKey = key;
   try {
-    // There's no "whoami" endpoint, so just try an authenticated call -
-    // if the key is bad, apiFetch's 401 handling bounces us back here.
     await apiFetch("/documents");
+    $("existing-key").value = "";
     state.email = "";
     localStorage.setItem("cortex_api_key", key);
     localStorage.setItem("cortex_email", "");
     showAppScreen();
   } catch (err) {
     state.apiKey = null;
-    $("auth-error").textContent = "That API key didn't work.";
+    $("auth-error").textContent = err.message;
   }
 });
 
 $("logout-btn").addEventListener("click", () => logout());
 
-// ---------- documents ----------
+$("copy-key").addEventListener("click", async (event) => {
+  const button = event.currentTarget;
+  try {
+    await navigator.clipboard.writeText(state.apiKey);
+    button.textContent = "Copied";
+    setTimeout(() => { button.textContent = "Copy API key"; }, 1500);
+  } catch {
+    showError(new Error("Allow clipboard access to copy your API key."));
+  }
+});
 
-let pollTimer = null;
-
-function statusBadge(status) {
-  const badge = el("span", `badge badge-${status}`, status);
-  return badge;
-}
+let pollTimer;
 
 function renderDocuments() {
   const listEl = $("document-list");
@@ -131,19 +132,20 @@ function renderDocuments() {
     title.title = doc.title;
     item.appendChild(title);
 
-    const right = el("span");
-    right.style.display = "flex";
-    right.style.alignItems = "center";
-    right.style.gap = "6px";
-    right.appendChild(statusBadge(doc.status));
+    const right = el("span", "doc-actions");
+    right.appendChild(el("span", `badge badge-${doc.status}`, doc.status));
 
     const del = el("button", "delete-btn", "×");
     del.title = "Delete document";
     del.addEventListener("click", async (e) => {
       e.stopPropagation();
       if (!confirm(`Delete "${doc.title}"?`)) return;
-      await apiFetch(`/documents/${doc.id}`, { method: "DELETE" });
-      await loadDocuments();
+      try {
+        await apiFetch(`/documents/${doc.id}`, { method: "DELETE" });
+        await loadDocuments();
+      } catch (err) {
+        showError(err);
+      }
     });
     right.appendChild(del);
     item.appendChild(right);
@@ -153,16 +155,17 @@ function renderDocuments() {
   const stillWorking = state.documents.some(
     (d) => d.status === "pending" || d.status === "processing"
   );
-  if (stillWorking && !pollTimer) {
-    pollTimer = setInterval(loadDocuments, 2000);
-  } else if (!stillWorking && pollTimer) {
-    clearInterval(pollTimer);
-    pollTimer = null;
+  clearTimeout(pollTimer);
+  if (stillWorking) {
+    pollTimer = setTimeout(() => loadDocuments().catch(showError), 2000);
   }
 }
 
 async function loadDocuments() {
-  state.documents = await apiFetch("/documents");
+  const key = state.apiKey;
+  const documents = await apiFetch("/documents");
+  if (key !== state.apiKey) return;
+  state.documents = documents;
   renderDocuments();
 }
 
@@ -180,15 +183,13 @@ $("upload-form").addEventListener("submit", async (e) => {
 
   try {
     await apiFetch("/documents/upload", { method: "POST", body: formData });
-    statusEl.textContent = "Uploaded - embedding in the background.";
+    statusEl.textContent = "";
     fileInput.value = "";
     await loadDocuments();
   } catch (err) {
     statusEl.textContent = err.message;
   }
 });
-
-// ---------- chat sessions ----------
 
 function renderSessions() {
   const listEl = $("session-list");
@@ -199,25 +200,33 @@ function renderSessions() {
       "list-item" + (session.id === state.currentSessionId ? " active" : ""),
       session.title || "Untitled chat"
     );
-    item.addEventListener("click", () => selectSession(session.id));
+    item.addEventListener("click", () => selectSession(session.id).catch(showError));
     listEl.appendChild(item);
   }
 }
 
 async function loadSessions() {
-  state.sessions = await apiFetch("/chat/sessions");
+  const key = state.apiKey;
+  const sessions = await apiFetch("/chat/sessions");
+  if (key !== state.apiKey) return;
+  state.sessions = sessions;
   renderSessions();
 }
 
 $("new-chat-btn").addEventListener("click", async () => {
-  const title = prompt("Name this chat (optional):", "") || null;
-  const session = await apiFetch("/chat/sessions", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ title }),
-  });
-  await loadSessions();
-  selectSession(session.id);
+  const title = prompt("Name this chat (optional)");
+  if (title === null) return;
+  try {
+    const session = await apiFetch("/chat/sessions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: title.trim() || null }),
+    });
+    state.sessions.unshift(session);
+    await selectSession(session.id);
+  } catch (err) {
+    showError(err);
+  }
 });
 
 async function selectSession(sessionId) {
@@ -225,10 +234,9 @@ async function selectSession(sessionId) {
   renderSessions();
   $("chat-empty").classList.add("hidden");
   $("chat-view").classList.remove("hidden");
-  await loadMessages();
+  $("messages").replaceChildren();
+  await loadMessages(sessionId);
 }
-
-// ---------- messages ----------
 
 function citationChips(citations) {
   if (!citations || citations.length === 0) return null;
@@ -251,9 +259,9 @@ function appendMessage(role, content) {
   return { bubble, textNode };
 }
 
-async function loadMessages() {
-  const messages = await apiFetch(`/chat/sessions/${state.currentSessionId}/messages`);
-  $("messages").innerHTML = "";
+async function loadMessages(sessionId) {
+  const messages = await apiFetch(`/chat/sessions/${sessionId}/messages`);
+  if (sessionId !== state.currentSessionId) return;
   for (const m of messages) {
     const { bubble } = appendMessage(m.role, m.content);
     const chips = citationChips(m.citations);
@@ -294,27 +302,13 @@ $("message-form").addEventListener("submit", async (e) => {
   }
 });
 
-/**
- * POSTs a chat message and reads the SSE response manually - the browser's
- * built-in EventSource only supports GET requests, and this endpoint needs a
- * POST body plus an auth header, so we parse the "event: X\ndata: Y\n\n"
- * framing ourselves from the raw response stream.
- */
+// EventSource cannot send a POST body or an API key header.
 async function streamChat(sessionId, content, { onToken, onDone, onError }) {
-  const resp = await fetch(`${API_BASE}/chat/sessions/${sessionId}/messages`, {
+  const resp = await request(`/chat/sessions/${sessionId}/messages`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-API-Key": state.apiKey },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ content }),
   });
-
-  if (resp.status === 401) {
-    logout("Your session expired - please sign in again.");
-    return;
-  }
-  if (!resp.ok || !resp.body) {
-    onError(`Request failed (${resp.status})`);
-    return;
-  }
 
   const reader = resp.body.getReader();
   const decoder = new TextDecoder();
@@ -338,13 +332,12 @@ async function streamChat(sessionId, content, { onToken, onDone, onError }) {
       const payload = JSON.parse(dataMatch[1]);
 
       if (eventType === "token") onToken(payload.delta);
-      else if (eventType === "done") onDone(payload);
-      else if (eventType === "error") onError(payload.detail);
+      else if (eventType === "done") return onDone(payload);
+      else if (eventType === "error") return onError(payload.detail);
     }
   }
+  onError("The connection closed before the answer was complete.");
 }
-
-// ---------- boot ----------
 
 if (state.apiKey) {
   showAppScreen();

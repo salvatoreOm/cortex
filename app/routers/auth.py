@@ -11,9 +11,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 @router.post("/signup", response_model=SignupResponse, status_code=status.HTTP_201_CREATED)
 async def signup(payload: SignupRequest, db: AsyncSession = Depends(get_db)) -> SignupResponse:
-    """Create a user and hand back an API key. There's no login endpoint -
-    this key IS the credential; keep it, it's shown here exactly once.
-    """
+    """Create an account and return its API key once."""
     existing = await user_repo.get_by_email(db, payload.email)
     if existing is not None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email already registered")

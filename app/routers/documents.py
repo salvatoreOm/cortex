@@ -37,16 +37,12 @@ async def upload_document(
 ) -> Document:
     try:
         document = await ingest_upload(db, user_id=current_user.id, file=file)
-    except UnsupportedFileTypeError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-    except EmptyFileError as exc:
+    except (UnsupportedFileTypeError, EmptyFileError) as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except FileTooLargeError as exc:
         raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail=str(exc)) from exc
 
     if document.status == DocumentStatus.processing:
-        # Chunks are saved; embedding them calls Azure, so it happens after
-        # this response is already on its way back to the client.
         background_tasks.add_task(embed_document_chunks, document.id)
 
     return document
@@ -85,7 +81,7 @@ async def search_documents(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> list[ChunkSearchResult]:
-    """Manual endpoint for sanity-checking retrieval quality outside of a chat session."""
+    """Find passages related to a query."""
     chunks = await retrieval_service.retrieve_relevant_chunks(
         db, user_id=current_user.id, query=payload.query, top_k=payload.top_k
     )

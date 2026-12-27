@@ -8,10 +8,6 @@ from sqlalchemy import text
 from app.db.session import async_session_factory
 from app.main import app
 
-# These tests hit the real Postgres container and the real Azure AI Foundry
-# endpoint configured in .env - they're integration tests, not unit tests.
-# They cost a small amount of real API usage each run.
-
 
 @pytest.fixture
 async def client():
@@ -27,10 +23,7 @@ async def _signup(client: AsyncClient) -> tuple[str, str]:
 
 
 def _parse_sse(lines: list[str]) -> tuple[str, dict]:
-    """Reassemble the streamed answer text and pull out the final `done`
-    event's payload (SSE splits tokens mid-word, so we can't just substring-
-    match the raw framed text).
-    """
+    """Combine streamed tokens and return the final event."""
     full_text = ""
     done_payload: dict = {}
     current_event: str | None = None
@@ -47,8 +40,6 @@ def _parse_sse(lines: list[str]) -> tuple[str, dict]:
 
 
 async def _cleanup_user(email: str) -> None:
-    # chunks/messages cascade off documents/chat_sessions, but documents and
-    # chat_sessions themselves don't cascade off users, so delete those first.
     async with async_session_factory() as db:
         await db.execute(
             text("DELETE FROM chat_sessions WHERE user_id = (SELECT id FROM users WHERE email = :email)"),
@@ -63,10 +54,6 @@ async def _cleanup_user(email: str) -> None:
 
 
 async def test_upload_then_chat_answers_grounded_in_document(client: AsyncClient):
-    """Upload a document containing a fact the model can't already know, then
-    ask a chat question about it, and check the streamed answer and its
-    citation both point back to the real source.
-    """
     api_key, email = await _signup(client)
     headers = {"X-API-Key": api_key}
 
@@ -82,13 +69,8 @@ async def test_upload_then_chat_answers_grounded_in_document(client: AsyncClient
         document = resp.json()
         assert document["status"] == "processing"
 
-        # By the time the upload call returns, the background embedding task
-        # has already run (BackgroundTasks execute inside the same ASGI call
-        # that httpx awaits) - but we still poll defensively.
-        for _ in range(20):
-            resp = await client.get(f"/documents/{document['id']}", headers=headers)
-            if resp.json()["status"] in ("done", "failed"):
-                break
+        # ASGITransport waits for the upload's background task.
+        resp = await client.get(f"/documents/{document['id']}", headers=headers)
         assert resp.json()["status"] == "done"
 
         resp = await client.post(
@@ -112,8 +94,6 @@ async def test_upload_then_chat_answers_grounded_in_document(client: AsyncClient
         assert secret in full_text
         assert done_payload["citations"][0]["document_title"] == "secret.txt"
 
-        # The full conversation should also be readable back afterwards, with
-        # the same citation resolved from source_chunk_ids.
         resp = await client.get(f"/chat/sessions/{session_id}/messages", headers=headers)
         assert resp.status_code == 200
         messages = resp.json()

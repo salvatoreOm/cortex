@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models.chunk import Chunk
-from app.models.document import Document
+from app.models.document import Document, DocumentStatus
 
 
 async def create_chunks(db: AsyncSession, *, document_id: uuid.UUID, texts: list[str]) -> list[Chunk]:
@@ -41,14 +41,16 @@ async def get_chunks_by_ids(db: AsyncSession, chunk_ids: list[uuid.UUID]) -> lis
 async def search_similar_chunks(
     db: AsyncSession, *, user_id: uuid.UUID, query_embedding: list[float], top_k: int = 5
 ) -> list[Chunk]:
-    """Find the top_k chunks (scoped to this user's documents) closest to
-    query_embedding, using pgvector cosine distance - smaller is more similar.
-    """
+    """Rank indexed passages for one user by cosine distance."""
     query = (
         select(Chunk)
         .join(Document, Chunk.document_id == Document.id)
         .options(selectinload(Chunk.document))
-        .where(Document.user_id == user_id, Chunk.embedding.isnot(None))
+        .where(
+            Document.user_id == user_id,
+            Document.status == DocumentStatus.done,
+            Chunk.embedding.isnot(None),
+        )
         .order_by(Chunk.embedding.cosine_distance(query_embedding))
         .limit(top_k)
     )
