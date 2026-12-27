@@ -15,19 +15,10 @@ from app.services import azure_llm_service, retrieval_service
 logger = logging.getLogger(__name__)
 
 SYSTEM_PROMPT = (
-    "You are a helpful personal assistant. You have two sources: (1) context "
-    "below, drawn from the user's own uploaded documents, and (2) your own "
-    "general knowledge. Use the context for facts about the user themselves "
-    "(their background, history, numbers, etc.), and combine it with your "
-    "general knowledge to give a complete, useful answer - including "
-    "recommendations, comparisons, or advice that requires reasoning beyond "
-    "the documents alone. Don't refuse a question just because the documents "
-    "alone don't fully answer it. Only say you don't know if neither the "
-    "context nor your general knowledge gives you a reasonable answer - never "
-    "invent specific facts (numbers, names, dates) you're not actually sure of."
+    "Use the uploaded documents for facts about the user. Draw on general knowledge "
+    "for explanations, comparisons and advice. Distinguish recommendations from "
+    "documented facts. If you lack enough information, say so. Never invent details."
 )
-# Kept small on purpose: this is a learning project, not a production system,
-# so a simple cutoff is enough context-window management for now.
 MAX_HISTORY_MESSAGES = 10
 TOP_K_CHUNKS = 5
 
@@ -53,24 +44,19 @@ def _sse(event: str, data: dict) -> bytes:
     return f"event: {event}\ndata: {json.dumps(data)}\n\n".encode()
 
 
-def _chunk_to_citation(chunk: Chunk) -> dict:
-    return {
-        "chunk_id": str(chunk.id),
-        "document_id": str(chunk.document_id),
-        "document_title": chunk.document.title,
-        "chunk_index": chunk.chunk_index,
-    }
+def _chunk_to_citation(chunk: Chunk) -> Citation:
+    return Citation(
+        chunk_id=chunk.id,
+        document_id=chunk.document_id,
+        document_title=chunk.document.title,
+        chunk_index=chunk.chunk_index,
+    )
 
 
 async def stream_reply(
     db: AsyncSession, *, session: ChatSession, question: str
 ) -> AsyncGenerator[bytes, None]:
-    """Save the user's question, retrieve context, stream the assistant's reply
-    over SSE, then persist the full assistant message with its citations.
-
-    Runs inside the request (not a background task), so it's safe to keep
-    using the request's own `db` session throughout.
-    """
+    """Stream the answer and save it with its source passages."""
     history = await chat_repo.list_messages(db, session.id)
     await chat_repo.create_message(
         db, session_id=session.id, role=MessageRole.user, content=question
@@ -111,7 +97,7 @@ async def stream_reply(
         "done",
         {
             "message_id": str(assistant_message.id),
-            "citations": [_chunk_to_citation(chunk) for chunk in chunks],
+            "citations": [_chunk_to_citation(chunk).model_dump(mode="json") for chunk in chunks],
         },
     )
 
@@ -133,12 +119,7 @@ async def get_history(db: AsyncSession, session: ChatSession) -> list[MessageRea
     result = []
     for message in messages:
         citations = [
-            Citation(
-                chunk_id=chunk.id,
-                document_id=chunk.document_id,
-                document_title=chunk.document.title,
-                chunk_index=chunk.chunk_index,
-            )
+            _chunk_to_citation(chunk)
             for chunk_id in (message.source_chunk_ids or [])
             if (chunk := chunks_by_id.get(chunk_id)) is not None
         ]

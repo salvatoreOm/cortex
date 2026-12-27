@@ -7,8 +7,6 @@ from app.models.document import DocumentStatus, SourceType
 
 
 class DocumentRead(BaseModel):
-    """What we return to the client after upload, and for GET /documents(/{id})."""
-
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
@@ -19,8 +17,6 @@ class DocumentRead(BaseModel):
 
 
 class ChunkSearchRequest(BaseModel):
-    """Body for POST /documents/search - a manual way to check retrieval quality."""
-
     query: str = Field(min_length=1)
     top_k: int = Field(default=5, ge=1, le=20)
 

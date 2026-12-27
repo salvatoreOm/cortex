@@ -11,5 +11,5 @@ class SignupRequest(BaseModel):
 class SignupResponse(BaseModel):
     id: uuid.UUID
     email: str
-    api_key: str  # shown exactly once - the server only ever stores its hash
+    api_key: str
     created_at: datetime

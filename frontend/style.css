@@ -23,7 +23,7 @@ body {
 
 .hidden { display: none !important; }
 
-/* ---------- Auth screen ---------- */
+/* Auth screen */
 
 #auth-screen {
   min-height: 100vh;
@@ -57,9 +57,9 @@ body {
 
 .error { color: var(--danger); font-size: 13px; min-height: 18px; margin: 8px 0 0; }
 
-/* ---------- Shared form controls ---------- */
+/* Shared form controls */
 
-input[type="text"], input[type="email"], input[type="file"] {
+input {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 8px 10px;
@@ -88,9 +88,9 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 }
 .ghost-btn:hover { background: var(--bg); color: var(--text); }
 
-/* ---------- App shell ---------- */
+/* App shell */
 
-#app-screen { min-height: 100vh; display: flex; flex-direction: column; }
+#app-screen { height: 100vh; display: flex; flex-direction: column; }
 
 header {
   background: var(--panel);
@@ -106,11 +106,11 @@ header h1 { font-size: 18px; margin: 0; }
 .layout {
   flex: 1;
   display: grid;
-  grid-template-columns: 280px 1fr;
+  grid-template-columns: 280px minmax(0, 1fr);
   min-height: 0;
 }
 
-/* ---------- Sidebar ---------- */
+/* Sidebar */
 
 .sidebar {
   border-right: 1px solid var(--border);
@@ -121,6 +121,9 @@ header h1 { font-size: 18px; margin: 0; }
   flex-direction: column;
   gap: 24px;
 }
+
+#app-error { color: var(--danger); font-size: 13px; margin: 0; }
+#app-error:empty { display: none; }
 
 .sidebar h2 { font-size: 13px; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }
 
@@ -145,6 +148,7 @@ header h1 { font-size: 18px; margin: 0; }
 .list-item:hover { border-color: var(--accent); }
 .list-item.active { border-color: var(--accent); background: #eef2ff; }
 
+.doc-actions { display: flex; align-items: center; gap: 6px; }
 .doc-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .badge {
@@ -167,7 +171,7 @@ header h1 { font-size: 18px; margin: 0; }
 }
 .delete-btn:hover { color: var(--danger); background: transparent; }
 
-/* ---------- Chat panel ---------- */
+/* Chat panel */
 
 .chat-panel { display: flex; flex-direction: column; min-height: 0; }
 
@@ -190,7 +194,7 @@ header h1 { font-size: 18px; margin: 0; }
   gap: 14px;
 }
 
-.message { max-width: 70%; padding: 10px 14px; border-radius: var(--radius); font-size: 14px; line-height: 1.45; }
+.message { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 70%; padding: 10px 14px; border-radius: var(--radius); font-size: 14px; line-height: 1.45; }
 .message.user { align-self: flex-end; background: var(--accent); color: white; }
 .message.assistant { align-self: flex-start; background: var(--panel); border: 1px solid var(--border); }
 
@@ -204,4 +208,4 @@ header h1 { font-size: 18px; margin: 0; }
   border-top: 1px solid var(--border);
   background: var(--panel);
 }
-#message-input { flex: 1; }
+#message-input { flex: 1; min-width: 0; }

@@ -1,20 +1,13 @@
-# Python
 __pycache__/
 *.py[cod]
 *.egg-info/
+.pytest_cache/
 venv/
 .venv/
-
-# Env / secrets
 .env
-
-# Local-only docs (not for the repo)
+.local/
 CLAUDE.md
 docs/
-
-# OS
 .DS_Store
-
-# Editors
 .vscode/
 .idea/
